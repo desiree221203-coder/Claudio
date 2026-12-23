@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claudio</title>
+<h1>Claudio</h1>
+<button onclick="parla()">Saluta</button>
+<script>
+function parla() {
+  const frase = new SpeechSynthesisUtterance("Ciao, sono Claudio");
+  frase.lang = "it-IT";
+  speechSynthesis.speak(frase);
+}
+</script>
+</html>
