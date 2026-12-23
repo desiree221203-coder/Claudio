@@ -8,25 +8,55 @@
 <p id="testo"></p>
 <script>
 const testo = document.getElementById("testo");
+const storia = [];
+const istruzioni = "Sei Claudio, l'assistente di una studentessa di Storia. Rispondi in italiano, in modo breve, chiaro e senza simboli di formattazione. Se non sai qualcosa, dillo. Non inventare fonti.";
 
 function parla(frase) {
+  speechSynthesis.cancel();
   const voce = new SpeechSynthesisUtterance(frase);
   voce.lang = "it-IT";
   speechSynthesis.speak(voce);
 }
 
+async function pensa(domanda) {
+  let chiave = localStorage.getItem("chiave");
+  if (!chiave) {
+    chiave = (prompt("Incolla la tua chiave Gemini") || "").trim();
+    if (!chiave) return;
+    localStorage.setItem("chiave", chiave);
+  }
+  testo.textContent = "Sto pensando...";
+  const messaggio = { role: "user", parts: [{ text: domanda }] };
+  try {
+    const risposta = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": chiave },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: istruzioni }] },
+        contents: [...storia, messaggio]
+      })
+    });
+    const dati = await risposta.json();
+    if (!risposta.ok) {
+      if (dati.error.message.includes("API key")) localStorage.removeItem("chiave");
+      throw new Error(dati.error.message);
+    }
+    const frase = dati.candidates[0].content.parts.map(p => p.text || "").join("");
+    storia.push(messaggio, { role: "model", parts: [{ text: frase }] });
+    testo.textContent = frase;
+    parla(frase);
+  } catch (errore) {
+    testo.textContent = "Errore: " + errore.message;
+  }
+}
+
 function ascolta() {
+  speechSynthesis.cancel();
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const orecchio = new Riconoscimento();
   orecchio.lang = "it-IT";
-  orecchio.onresult = (evento) => {
-    const detto = evento.results[0][0].transcript;
-    testo.textContent = detto;
-    parla("Hai detto: " + detto);
-  };
-  orecchio.onerror = (evento) => {
-    testo.textContent = "Errore: " + evento.error;
-  };
+  orecchio.onresult = e => pensa(e.results[0][0].transcript);
+  orecchio.onerror = e => testo.textContent = "Errore microfono: " + e.error;
   testo.textContent = "Ti ascolto...";
   orecchio.start();
 }
