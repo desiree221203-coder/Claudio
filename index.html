@@ -28,7 +28,7 @@ async function pensa(domanda) {
   testo.textContent = "Sto pensando...";
   const messaggio = { role: "user", parts: [{ text: domanda }] };
   try {
-    const risposta = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent", {
+    const risposta = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": chiave },
       body: JSON.stringify({
