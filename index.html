@@ -22,6 +22,7 @@ textarea{flex:1;min-width:0;font:inherit;color:inherit;border:0;border-radius:18
 [hidden]{display:none!important}
 .cerchio{width:160px;height:160px;border-radius:50%;background:#fff;animation:respiro 2s infinite}
 @keyframes respiro{50%{box-shadow:0 0 0 28px #ffffff66}}
+#stato{max-height:30dvh;overflow-y:auto}
 #stampa{display:none;white-space:pre-wrap}
 @media print{body{display:block;height:auto;background:#fff;color:#000}body>*{display:none!important}#stampa{display:block!important}#stampa img{width:100%}}
 </style>
@@ -48,7 +49,7 @@ const scrivi = (n, v) => localStorage.setItem(n, JSON.stringify(v));
 const base = "Sei Claudio, un assistente IA per una studentessa di Storia. Rispondi in italiano, senza simboli di formattazione. Se non sai qualcosa, dillo. Non inventare fonti.";
 const M = {
   amico: { chiave: "storia", modelli: ["gemini-3.5-flash-lite", "gemini-3.8-flash"], livello: "low", attesa: 30000,
-    regole: "Chiacchiera in modo caldo e naturale, come in una telefonata, in massimo 3 frasi." },
+    regole: "Sei un compagno cordiale: chiacchieri in modo naturale e aiuti in cucina. Massimo 2 frasi; nelle ricette dai un passaggio alla volta e aspetta che dica avanti." },
   crea: { chiave: "storia_crea", modelli: ["gemini-3.8-flash", "gemini-3.5-flash"], livello: "medium", attesa: 120000,
     regole: "Crea documenti completi e curati: CV, esercizi, riassunti. Per un CV non inventare esperienze: chiedi i dati mancanti. Se chiede un disegno da colorare, rispondi solo con un SVG semplice con viewBox, contorni neri e fondo bianco." },
   studio: { chiave: "storia_studio", modelli: ["gemini-3.8-flash", "gemini-3.5-flash"], livello: "high", attesa: 180000,
@@ -95,8 +96,9 @@ function fumetto(testo, mio, nome = modo) {
 
 function parla(testo) {
   speechSynthesis.cancel();
-  const voce = new SpeechSynthesisUtterance(testo);
+  const voce = new SpeechSynthesisUtterance(testo.length > 500 ? "Ti ho scritto la risposta" : testo);
   voce.lang = "it-IT";
+  voce.pitch = 0.8;
   voce.onend = () => { if (chiamata) ascolta(); };
   $("stato").textContent = testo;
   speechSynthesis.speak(voce);
@@ -107,6 +109,56 @@ function rispondi(domanda, testo, nome, p = fumetto("", false, nome)) {
   M[nome].storia.push({ role: "user", parts: [{ text: domanda }] }, { role: "model", parts: [{ text: testo }] });
   scrivi(M[nome].chiave, M[nome].storia);
   if (nome === "amico") parla(testo);
+}
+
+function di(domanda, testo, link) {
+  const p = fumetto("", false, "amico");
+  rispondi(domanda, testo, "amico", p);
+  if (link) {
+    const a = document.createElement("a");
+    a.href = link;
+    a.target = "_blank";
+    a.textContent = " Apri";
+    p.append(a);
+  }
+}
+
+function sveglio() { navigator.wakeLock?.request("screen").catch(() => {}); }
+
+function meteo(domanda) {
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + pos.coords.latitude + "&longitude=" + pos.coords.longitude + "&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1");
+      const d = await r.json();
+      di(domanda, "Ora ci sono " + d.current.temperature_2m + " gradi. Minima " + d.daily.temperature_2m_min[0] + ", massima " + d.daily.temperature_2m_max[0] + ", probabilità di pioggia " + d.daily.precipitation_probability_max[0] + " per cento. Fonte Open-Meteo.");
+    } catch { di(domanda, "Non riesco a leggere il meteo."); }
+  }, () => di(domanda, "Mi serve il permesso per la posizione."));
+}
+
+function comando(detto) {
+  const f = detto.toLowerCase().replace(/[.!?]$/, "").trim();
+  const lista = leggi("lista");
+  const timer = f.match(/timer.*?(\d+|un)\s*minut/);
+  if (f.startsWith("aggiungi ")) {
+    scrivi("lista", [...lista, f.slice(9)]);
+    di(detto, "Ho aggiunto " + f.slice(9));
+  } else if (f.startsWith("togli ")) {
+    scrivi("lista", lista.filter(v => v !== f.slice(6)));
+    di(detto, lista.includes(f.slice(6)) ? "Ho tolto " + f.slice(6) : "Non trovo " + f.slice(6));
+  } else if (f === "leggi la lista") {
+    di(detto, lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota");
+  } else if (timer) {
+    const minuti = timer[1] === "un" ? 1 : Number(timer[1]);
+    sveglio();
+    setTimeout(() => { if (orecchio) orecchio.abort(); navigator.vibrate?.(1000); parla("Timer finito!"); }, minuti * 60000);
+    di(detto, "Timer avviato, minuti: " + minuti);
+  } else if (/^(che ore sono|che ora è|che giorno è)/.test(f)) {
+    di(detto, new Date().toLocaleString("it-IT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }));
+  } else if (/meteo|che tempo fa/.test(f)) meteo(detto);
+  else if (f.startsWith("calendario ")) di(detto, "Scegli la data e salva.", "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(f.slice(11)));
+  else if (f.startsWith("cerca ")) di(detto, "Ecco la ricerca.", "https://www.google.com/search?q=" + encodeURIComponent(f.slice(6)));
+  else return false;
+  return true;
 }
 
 async function pensa(domanda) {
@@ -153,17 +205,7 @@ async function pensa(domanda) {
 
 function gestisci(detto) {
   fumetto(detto, true);
-  const f = detto.toLowerCase().replace(/[.!?]$/, "").trim();
-  const lista = leggi("lista");
-  if (modo === "amico" && f.startsWith("aggiungi ")) {
-    scrivi("lista", [...lista, f.slice(9)]);
-    rispondi(detto, "Ho aggiunto " + f.slice(9), modo);
-  } else if (modo === "amico" && f.startsWith("togli ")) {
-    scrivi("lista", lista.filter(v => v !== f.slice(6)));
-    rispondi(detto, lista.includes(f.slice(6)) ? "Ho tolto " + f.slice(6) : "Non trovo " + f.slice(6), modo);
-  } else if (f === "leggi la lista") {
-    rispondi(detto, lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota", modo);
-  } else pensa(detto);
+  if (!(modo === "amico" && comando(detto))) pensa(detto);
 }
 
 function ascolta() {
@@ -187,7 +229,7 @@ function ascolta() {
   orecchio.start();
 }
 
-function chiama() { chiamata = true; $("schermo").hidden = false; ascolta(); }
+function chiama() { sveglio(); chiamata = true; $("schermo").hidden = false; ascolta(); }
 function riattacca() {
   chiamata = false;
   $("schermo").hidden = true;
