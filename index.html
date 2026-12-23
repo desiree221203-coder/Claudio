@@ -4,12 +4,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claudio</title>
 <h1>Claudio</h1>
-<button onclick="parla()">Saluta</button>
+<button onclick="ascolta()">🎤 Parla</button>
+<p id="testo"></p>
 <script>
-function parla() {
-  const frase = new SpeechSynthesisUtterance("Ciao, sono Claudio");
-  frase.lang = "it-IT";
-  speechSynthesis.speak(frase);
+const testo = document.getElementById("testo");
+
+function parla(frase) {
+  const voce = new SpeechSynthesisUtterance(frase);
+  voce.lang = "it-IT";
+  speechSynthesis.speak(voce);
+}
+
+function ascolta() {
+  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const orecchio = new Riconoscimento();
+  orecchio.lang = "it-IT";
+  orecchio.onresult = (evento) => {
+    const detto = evento.results[0][0].transcript;
+    testo.textContent = detto;
+    parla("Hai detto: " + detto);
+  };
+  orecchio.onerror = (evento) => {
+    testo.textContent = "Errore: " + evento.error;
+  };
+  testo.textContent = "Ti ascolto...";
+  orecchio.start();
 }
 </script>
 </html>
