@@ -49,13 +49,39 @@ async function pensa(domanda) {
     testo.textContent = "Errore: " + errore.message;
   }
 }
+  function rispondi(frase) {
+  testo.textContent = frase;
+  parla(frase);
+}
+
+function gestisci(detto) {
+  const frase = detto.toLowerCase().replace(/[.!?]$/, "").trim();
+  let lista = JSON.parse(localStorage.getItem("lista") || "[]");
+
+  if (frase.startsWith("aggiungi ")) {
+    const cosa = frase.slice(9);
+    lista.push(cosa);
+    rispondi("Ho aggiunto " + cosa);
+  } else if (frase.startsWith("togli ")) {
+    const cosa = frase.slice(6);
+    const prima = lista.length;
+    lista = lista.filter(v => v !== cosa);
+    rispondi(lista.length < prima ? "Ho tolto " + cosa : "Non trovo " + cosa);
+  } else if (frase === "leggi la lista") {
+    rispondi(lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota");
+  } else {
+    pensa(detto);
+    return;
+  }
+  localStorage.setItem("lista", JSON.stringify(lista));
+}
 
 function ascolta() {
   speechSynthesis.cancel();
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const orecchio = new Riconoscimento();
   orecchio.lang = "it-IT";
-  orecchio.onresult = e => pensa(e.results[0][0].transcript);
+    orecchio.onresult = e => gestisci(e.results[0][0].transcript);
   orecchio.onerror = e => testo.textContent = "Errore microfono: " + e.error;
   testo.textContent = "Ti ascolto...";
   orecchio.start();
