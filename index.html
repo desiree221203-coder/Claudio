@@ -2,80 +2,111 @@
 <html lang="it">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#d9ccf5">
 <title>Claudio</title>
 <style>
 *{box-sizing:border-box;margin:0}
 body{height:100dvh;display:flex;flex-direction:column;background:#f6f2fd;color:#3b2d5c;font:16px/1.5 system-ui,sans-serif}
-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#d9ccf5}
-.foto{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#fff;font-weight:700}
-h1{flex:1;font-size:1.2rem}
-#chat{flex:1;overflow-y:auto;padding:16px}
-.msg{width:fit-content;max-width:82%;margin-bottom:8px;padding:10px 14px;border-radius:20px 20px 20px 4px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere}
-.io{margin-left:auto;background:#cbb8f2;border-radius:20px 20px 4px 20px}
-form{display:flex;align-items:flex-end;gap:8px;padding:10px 12px}
-button{font:inherit;color:inherit;border:0;border-radius:30px;padding:12px 16px;background:#cbb8f2}
-textarea{flex:1;min-width:0;font:inherit;color:inherit;border:0;border-radius:20px;padding:12px 16px;background:#fff;resize:none}
-#schermo{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:32px;text-align:center;background:linear-gradient(#e6dcfa,#c9b6f0)}
-#schermo[hidden]{display:none}
-.cerchio{display:grid;place-items:center;width:160px;height:160px;border-radius:50%;background:#fff;font-size:4rem;animation:respiro 2s infinite}
+header,nav,form{display:flex;gap:8px;padding:8px 12px;align-items:center}
+header,nav{background:#d9ccf5}
+h1{flex:1;font-size:1.3rem}
+button{font:inherit;color:inherit;border:0;border-radius:30px;padding:10px 14px;background:#cbb8f2}
+nav button{flex:1;background:#eee8fb}
+nav button.attivo{background:#fff;font-weight:700}
+main{flex:1;overflow-y:auto;padding:14px}
+.msg{width:fit-content;max-width:88%;margin-bottom:8px;padding:10px 14px;border-radius:18px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg img{display:block;width:100%;min-width:240px}
+.msg button{display:block;margin-top:8px}
+.io{margin-left:auto;background:#cbb8f2}
+textarea{flex:1;min-width:0;font:inherit;color:inherit;border:0;border-radius:18px;padding:10px 14px;background:#fff;resize:none}
+#schermo{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:32px;text-align:center;background:#d9ccf5}
+[hidden]{display:none!important}
+.cerchio{width:160px;height:160px;border-radius:50%;background:#fff;animation:respiro 2s infinite}
 @keyframes respiro{50%{box-shadow:0 0 0 28px #ffffff66}}
-#stato{max-height:30dvh;overflow-y:auto}
-#chiudi{background:#f4b6c6}
+#stampa{display:none;white-space:pre-wrap}
+@media print{body{display:block;height:auto;background:#fff;color:#000}body>*{display:none!important}#stampa{display:block!important}#stampa img{width:100%}}
 </style>
-<header>
-  <div class="foto">C</div>
-  <h1>Claudio</h1>
-  <button onclick="chiama()" aria-label="Chiama">📞</button>
-</header>
-<main id="chat"></main>
+<header><h1>Claudio</h1><button id="telefono" onclick="chiama()">📞</button></header>
+<nav>
+  <button id="t-amico" onclick="apri('amico')">Amico</button>
+  <button id="t-crea" onclick="apri('crea')">Crea</button>
+  <button id="t-studio" onclick="apri('studio')">Studio</button>
+</nav>
+<main id="amico"></main><main id="crea"></main><main id="studio"></main>
 <form id="modulo">
-  <button type="button" onclick="ascolta()" aria-label="Parla">🎤</button>
-  <textarea id="campo" rows="2" placeholder="Messaggio o testo da correggere"></textarea>
-  <button aria-label="Invia">➤</button>
+  <button type="button" id="graffetta" onclick="$('file').click()">📎</button>
+  <input type="file" id="file" accept=".pdf,.txt,image/*" hidden>
+  <button type="button" onclick="ascolta()">🎤</button>
+  <textarea id="campo" rows="2" placeholder="Messaggio"></textarea>
+  <button>➤</button>
 </form>
-<div id="schermo" hidden>
-  <h2>Claudio</h2>
-  <div class="cerchio">C</div>
-  <p id="stato"></p>
-  <button id="chiudi" onclick="riattacca()">Chiudi chiamata</button>
-</div>
+<div id="schermo" hidden><h2>Claudio</h2><div class="cerchio"></div><p id="stato"></p><button onclick="riattacca()">Chiudi chiamata</button></div>
+<div id="stampa"></div>
 <script>
 const $ = id => document.getElementById(id);
-const leggi = nome => JSON.parse(localStorage.getItem(nome) || "[]");
-const scrivi = (nome, valore) => localStorage.setItem(nome, JSON.stringify(valore));
-let storia = leggi("storia");
-let chiamata = false, orecchio = null, occupato = false;
-const istruzioni = "Sei Claudio, l'assistente di una studentessa di Storia. Rispondi in italiano, in modo chiaro e senza simboli di formattazione. Se non sai qualcosa, dillo. Non inventare fonti.";
+const leggi = n => JSON.parse(localStorage.getItem(n) || "[]");
+const scrivi = (n, v) => localStorage.setItem(n, JSON.stringify(v));
+const base = "Sei Claudio, un assistente IA per una studentessa di Storia. Rispondi in italiano, senza simboli di formattazione. Se non sai qualcosa, dillo. Non inventare fonti.";
+const M = {
+  amico: { chiave: "storia", modelli: ["gemini-3.5-flash-lite", "gemini-3.8-flash"], livello: "low", attesa: 30000,
+    regole: "Chiacchiera in modo caldo e naturale, come in una telefonata, in massimo 3 frasi." },
+  crea: { chiave: "storia_crea", modelli: ["gemini-3.8-flash", "gemini-3.5-flash"], livello: "medium", attesa: 120000,
+    regole: "Crea documenti completi e curati: CV, esercizi, riassunti. Per un CV non inventare esperienze: chiedi i dati mancanti. Se chiede un disegno da colorare, rispondi solo con un SVG semplice con viewBox, contorni neri e fondo bianco." },
+  studio: { chiave: "storia_studio", modelli: ["gemini-3.8-flash", "gemini-3.5-flash"], livello: "high", attesa: 180000,
+    regole: "Sei un tutor universitario rigoroso. Basati sul materiale allegato e indica la pagina o il passo usato; se l'informazione non c'è, dillo. Distingui fonti e interpretazioni. Per l'orale fai una domanda alla volta e valuta la risposta. Nelle correzioni mantieni la mia voce e spiega le modifiche." }
+};
+for (const k in M) { M[k].storia = leggi(M[k].chiave); M[k].file = null; }
+let modo = "amico", chiamata = false, orecchio = null, occupato = false;
 
-function fumetto(frase, mio) {
-  const p = document.createElement("p");
+function apri(nome) {
+  modo = nome;
+  for (const k in M) { $(k).hidden = k !== nome; $("t-" + k).className = k === nome ? "attivo" : ""; }
+  $("graffetta").hidden = nome === "amico";
+  $("telefono").hidden = nome !== "amico";
+  $(nome).scrollTop = $(nome).scrollHeight;
+}
+
+function mostra(p, testo, nome, mio) {
+  p.textContent = "";
+  const svg = testo.match(/<svg[\s\S]*<\/svg>/i);
+  if (svg && !mio) {
+    const img = new Image();
+    let s = svg[0];
+    if (!s.includes("xmlns=")) s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s);
+    p.append(img);
+  } else p.textContent = testo;
+  if (!mio && nome !== "amico") {
+    const contenuto = p.cloneNode(true);
+    const b = document.createElement("button");
+    b.textContent = "Salva PDF";
+    b.onclick = () => { $("stampa").replaceChildren(...contenuto.cloneNode(true).childNodes); setTimeout(() => print(), 300); };
+    p.append(b);
+  }
+}
+
+function fumetto(testo, mio, nome = modo) {
+  const p = document.createElement("div");
   p.className = mio ? "msg io" : "msg";
-  p.textContent = frase;
-  $("chat").append(p);
-  $("chat").scrollTop = $("chat").scrollHeight;
+  mostra(p, testo, nome, mio);
+  $(nome).append(p);
+  $(nome).scrollTop = $(nome).scrollHeight;
   return p;
 }
 
-function ricorda(domanda, risposta) {
-  storia.push({ role: "user", parts: [{ text: domanda }] }, { role: "model", parts: [{ text: risposta }] });
-  scrivi("storia", storia);
-}
-
-function parla(frase) {
+function parla(testo) {
   speechSynthesis.cancel();
-  const voce = new SpeechSynthesisUtterance(frase.length > 500 ? "Ti ho scritto la risposta" : frase);
+  const voce = new SpeechSynthesisUtterance(testo);
   voce.lang = "it-IT";
   voce.onend = () => { if (chiamata) ascolta(); };
-  $("stato").textContent = voce.text;
+  $("stato").textContent = testo;
   speechSynthesis.speak(voce);
 }
 
-function rispondi(domanda, frase, p = fumetto("")) {
-  p.textContent = frase;
-  $("chat").scrollTop = $("chat").scrollHeight;
-  ricorda(domanda, frase);
-  parla(frase);
+function rispondi(domanda, testo, nome, p = fumetto("", false, nome)) {
+  mostra(p, testo, nome);
+  M[nome].storia.push({ role: "user", parts: [{ text: domanda }] }, { role: "model", parts: [{ text: testo }] });
+  scrivi(M[nome].chiave, M[nome].storia);
+  if (nome === "amico") parla(testo);
 }
 
 async function pensa(domanda) {
@@ -85,79 +116,61 @@ async function pensa(domanda) {
     if (!chiave) return;
     localStorage.setItem("chiave", chiave);
   }
+  const nome = modo, m = M[nome];
   occupato = true;
-  const attesa = fumetto("Sto pensando...");
+  const p = fumetto("Sto pensando...");
   $("stato").textContent = "Sto pensando...";
-
-  // Dal passato prende solo i "ricorda" e i messaggi che c'entrano
-  const parole = domanda.toLowerCase().match(/\p{L}{4,}/gu) || [];
-  const vecchi = storia.slice(0, -10).filter(m => m.role === "user").map(m => m.parts[0].text);
-  const importanti = vecchi.filter(t => /ricorda/i.test(t)).join("\n").slice(-3000);
-  const collegati = vecchi.filter(t => parole.some(p => t.toLowerCase().includes(p))).slice(-10).join("\n").slice(-2000);
-  const studio = domanda.length > 300 || /corregg|tesi|riscriv|paragrafo/i.test(domanda);
-  const sistema = istruzioni +
-    (studio ? " Sei un revisore accademico di Storia. Correggi grammatica, chiarezza, logica e registro, mantenendo le mie idee e la mia voce. Dai il testo rivisto, poi spiega le modifiche principali. Segnala le affermazioni da verificare o senza fonte. Non inventare citazioni, fonti o dati." : " Di norma rispondi in massimo 3 frasi.") +
-    " Lista da fare: " + leggi("lista").join(", ") +
-    ". Cose da ricordare:\n" + importanti + "\n" + collegati;
-
+  const ricordi = Object.values(M).flatMap(x => x.storia).filter(x => x.role === "user" && /ricorda/i.test(x.parts[0].text)).map(x => x.parts[0].text).join("\n").slice(-3000);
+  const parti = [{ text: domanda }];
+  if (m.file) parti.unshift({ inline_data: m.file });
   let problema = "";
-  for (const modello of ["gemini-3.8-flash", "gemini-3.5-flash"]) {
+  for (const modello of m.modelli) {
     try {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + modello + ":generateContent", {
         method: "POST",
-        signal: AbortSignal.timeout(studio ? 120000 : 30000),
+        signal: AbortSignal.timeout(m.attesa),
         headers: { "Content-Type": "application/json", "x-goog-api-key": chiave },
         body: JSON.stringify({
-          system_instruction: { parts: [{ text: sistema }] },
-          contents: [...storia.slice(-10), { role: "user", parts: [{ text: domanda }] }],
-          generationConfig: { thinkingConfig: { thinkingLevel: studio ? "medium" : "low" } }
+          system_instruction: { parts: [{ text: base + " " + m.regole + " Lista da fare: " + leggi("lista").join(", ") + ". Cose da ricordare: " + ricordi }] },
+          contents: [...m.storia.slice(-10), { role: "user", parts: parti }],
+          generationConfig: { thinkingConfig: { thinkingLevel: m.livello } }
         })
       });
       const dati = await r.json();
       if (!r.ok) throw new Error(dati.error.message);
       occupato = false;
-      rispondi(domanda, dati.candidates[0].content.parts.map(x => x.text || "").join(""), attesa);
+      rispondi(domanda, dati.candidates[0].content.parts.map(x => x.text || "").join(""), nome, p);
       return;
-    } catch (errore) {
-      problema = errore.message;
+    } catch (e) {
+      problema = e.message;
       if (problema.includes("API key")) { localStorage.removeItem("chiave"); break; }
     }
   }
   occupato = false;
-  attesa.textContent = "Errore: " + problema;
+  p.textContent = "Errore: " + problema;
   riattacca();
 }
 
 function gestisci(detto) {
   fumetto(detto, true);
-  const frase = detto.toLowerCase().replace(/[.!?]$/, "").trim();
-  let lista = leggi("lista");
-  if (frase.startsWith("aggiungi ")) {
-    lista.push(frase.slice(9));
-    scrivi("lista", lista);
-    rispondi(detto, "Ho aggiunto " + frase.slice(9));
-  } else if (frase.startsWith("togli ")) {
-    const nuova = lista.filter(v => v !== frase.slice(6));
-    scrivi("lista", nuova);
-    rispondi(detto, nuova.length < lista.length ? "Ho tolto " + frase.slice(6) : "Non trovo " + frase.slice(6));
-  } else if (frase === "leggi la lista") {
-    rispondi(detto, lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota");
-  } else if (frase === "cancella la memoria") {
-    if (confirm("Cancellare chat e lista?")) {
-      localStorage.removeItem("storia");
-      localStorage.removeItem("lista");
-      location.reload();
-    }
-  } else {
-    pensa(detto);
-  }
+  const f = detto.toLowerCase().replace(/[.!?]$/, "").trim();
+  const lista = leggi("lista");
+  if (modo === "amico" && f.startsWith("aggiungi ")) {
+    scrivi("lista", [...lista, f.slice(9)]);
+    rispondi(detto, "Ho aggiunto " + f.slice(9), modo);
+  } else if (modo === "amico" && f.startsWith("togli ")) {
+    scrivi("lista", lista.filter(v => v !== f.slice(6)));
+    rispondi(detto, lista.includes(f.slice(6)) ? "Ho tolto " + f.slice(6) : "Non trovo " + f.slice(6), modo);
+  } else if (f === "leggi la lista") {
+    rispondi(detto, lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota", modo);
+  } else pensa(detto);
 }
 
 function ascolta() {
   if (orecchio || occupato) return;
   speechSynthesis.cancel();
-  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
-  orecchio = new Riconoscimento();
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  orecchio = new R();
   orecchio.lang = "it-IT";
   let sentito = false;
   orecchio.onresult = e => { sentito = true; gestisci(e.results[0][0].transcript); };
@@ -174,12 +187,7 @@ function ascolta() {
   orecchio.start();
 }
 
-function chiama() {
-  chiamata = true;
-  $("schermo").hidden = false;
-  ascolta();
-}
-
+function chiama() { chiamata = true; $("schermo").hidden = false; ascolta(); }
 function riattacca() {
   chiamata = false;
   $("schermo").hidden = true;
@@ -187,15 +195,28 @@ function riattacca() {
   if (orecchio) orecchio.abort();
 }
 
-$("modulo").onsubmit = e => {
-  e.preventDefault();
-  if (occupato) return;
-  const detto = $("campo").value.trim();
-  $("campo").value = "";
-  if (detto) gestisci(detto);
+$("file").onchange = () => {
+  const f = $("file").files[0], nome = modo;
+  if (!f) return;
+  if (f.size > 14e6) return fumetto("File troppo grande: allega un capitolo alla volta.");
+  const lettore = new FileReader();
+  lettore.onload = () => {
+    M[nome].file = { mime_type: f.type || "text/plain", data: lettore.result.split(",")[1] };
+    fumetto("Allegato: " + f.name, false, nome);
+  };
+  lettore.readAsDataURL(f);
+  $("file").value = "";
 };
 
-storia.slice(-60).forEach(m => fumetto(m.parts[0].text, m.role === "user"));
-if (!storia.length) fumetto("Ciao! Scrivimi, parlami o chiamami.");
+$("modulo").onsubmit = e => {
+  e.preventDefault();
+  const detto = $("campo").value.trim();
+  if (!detto || occupato) return;
+  $("campo").value = "";
+  gestisci(detto);
+};
+
+for (const k in M) M[k].storia.slice(-40).forEach(x => fumetto(x.parts[0].text, x.role === "user", k));
+apri("amico");
 </script>
 </html>
