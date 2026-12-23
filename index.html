@@ -3,19 +3,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claudio</title>
-<h1>Claudio</h1>
-<button onclick="ascolta()">🎤 Parla</button>
-<p id="testo"></p>
+<style>
+:root{color-scheme:light dark;--bg:#f0f2f8;--card:#fff;--ink:#1b2340;--acc:#3346a8;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#141829;--card:#222941;--ink:#e9ebf5;--acc:#a9b6ff;--on:#141829}}
+*{box-sizing:border-box;margin:0}
+body{height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{padding:16px;font:600 1.6rem Georgia,serif}
+#chat{flex:1;overflow-y:auto;padding:0 16px}
+.msg{width:fit-content;max-width:85%;margin-bottom:10px;padding:10px 14px;border-radius:18px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere}
+.io{margin-left:auto;background:var(--acc);color:var(--on)}
+form{display:flex;gap:8px;padding:12px}
+input,button{font:inherit;border:0;border-radius:24px;padding:12px 16px}
+input{flex:1;min-width:0;background:var(--card);color:var(--ink)}
+button{background:var(--acc);color:var(--on)}
+</style>
+<header>Claudio</header>
+<main id="chat"></main>
+<form id="modulo">
+  <button type="button" onclick="ascolta()" aria-label="Parla">🎤</button>
+  <input id="campo" placeholder="Scrivi a Claudio" autocomplete="off">
+  <button aria-label="Invia">➤</button>
+</form>
 <script>
-const testo = document.getElementById("testo");
+const chat = document.getElementById("chat");
+const campo = document.getElementById("campo");
 const storia = [];
 const istruzioni = "Sei Claudio, l'assistente di una studentessa di Storia. Rispondi in italiano, in modo breve, chiaro e senza simboli di formattazione. Se non sai qualcosa, dillo. Non inventare fonti.";
+
+function fumetto(frase, mio) {
+  const p = document.createElement("p");
+  p.className = mio ? "msg io" : "msg";
+  p.textContent = frase;
+  chat.append(p);
+  chat.scrollTop = chat.scrollHeight;
+  return p;
+}
 
 function parla(frase) {
   speechSynthesis.cancel();
   const voce = new SpeechSynthesisUtterance(frase);
   voce.lang = "it-IT";
   speechSynthesis.speak(voce);
+}
+
+function rispondi(frase, p = fumetto("")) {
+  p.textContent = frase;
+  chat.scrollTop = chat.scrollHeight;
+  parla(frase);
 }
 
 async function pensa(domanda) {
@@ -25,48 +59,42 @@ async function pensa(domanda) {
     if (!chiave) return;
     localStorage.setItem("chiave", chiave);
   }
-  testo.textContent = "Sto pensando...";
+  const attesa = fumetto("Sto pensando...");
   const messaggio = { role: "user", parts: [{ text: domanda }] };
-  try {
-    const risposta = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": chiave },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: istruzioni }] },
-        contents: [...storia, messaggio]
-      })
-    });
-    const dati = await risposta.json();
-    if (!risposta.ok) {
-      if (dati.error.message.includes("API key")) localStorage.removeItem("chiave");
-      throw new Error(dati.error.message);
+  let problema = "";
+  for (const modello of ["gemini-3.8-flash", "gemini-3.5-flash"]) {
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + modello + ":generateContent", {
+        method: "POST",
+        signal: AbortSignal.timeout(30000),
+        headers: { "Content-Type": "application/json", "x-goog-api-key": chiave },
+        body: JSON.stringify({ system_instruction: { parts: [{ text: istruzioni }] }, contents: [...storia.slice(-12), messaggio] })
+      });
+      const dati = await r.json();
+      if (!r.ok) throw new Error(dati.error.message);
+      const frase = dati.candidates[0].content.parts.map(x => x.text || "").join("");
+      storia.push(messaggio, { role: "model", parts: [{ text: frase }] });
+      rispondi(frase, attesa);
+      return;
+    } catch (errore) {
+      problema = errore.message;
+      if (problema.includes("API key")) { localStorage.removeItem("chiave"); break; }
     }
-    const frase = dati.candidates[0].content.parts.map(p => p.text || "").join("");
-    storia.push(messaggio, { role: "model", parts: [{ text: frase }] });
-    testo.textContent = frase;
-    parla(frase);
-  } catch (errore) {
-    testo.textContent = "Errore: " + errore.message;
   }
-}
-  function rispondi(frase) {
-  testo.textContent = frase;
-  parla(frase);
+  attesa.textContent = "Errore: " + problema;
 }
 
 function gestisci(detto) {
+  fumetto(detto, true);
   const frase = detto.toLowerCase().replace(/[.!?]$/, "").trim();
   let lista = JSON.parse(localStorage.getItem("lista") || "[]");
-
   if (frase.startsWith("aggiungi ")) {
-    const cosa = frase.slice(9);
-    lista.push(cosa);
-    rispondi("Ho aggiunto " + cosa);
+    lista.push(frase.slice(9));
+    rispondi("Ho aggiunto " + frase.slice(9));
   } else if (frase.startsWith("togli ")) {
-    const cosa = frase.slice(6);
     const prima = lista.length;
-    lista = lista.filter(v => v !== cosa);
-    rispondi(lista.length < prima ? "Ho tolto " + cosa : "Non trovo " + cosa);
+    lista = lista.filter(v => v !== frase.slice(6));
+    rispondi(lista.length < prima ? "Ho tolto " + frase.slice(6) : "Non trovo " + frase.slice(6));
   } else if (frase === "leggi la lista") {
     rispondi(lista.length ? "Devi: " + lista.join(", ") : "La lista è vuota");
   } else {
@@ -81,10 +109,18 @@ function ascolta() {
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const orecchio = new Riconoscimento();
   orecchio.lang = "it-IT";
-    orecchio.onresult = e => gestisci(e.results[0][0].transcript);
-  orecchio.onerror = e => testo.textContent = "Errore microfono: " + e.error;
-  testo.textContent = "Ti ascolto...";
+  orecchio.onresult = e => gestisci(e.results[0][0].transcript);
+  orecchio.onerror = e => fumetto("Errore microfono: " + e.error);
   orecchio.start();
 }
+
+document.getElementById("modulo").onsubmit = e => {
+  e.preventDefault();
+  const detto = campo.value.trim();
+  campo.value = "";
+  if (detto) gestisci(detto);
+};
+
+fumetto("Ciao! Scrivimi o tocca il microfono.");
 </script>
 </html>
